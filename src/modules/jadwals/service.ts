@@ -11,7 +11,7 @@ import { Jadwal, type JadwalDoc } from '../../models/jadwal.js';
 import { computeDayTotals } from '../reports/calc.js';
 import { findUsableVillage } from '../villages/service.js';
 import { checkTasks } from './tasks.js';
-import { checkMetDonors, recordDonorMeetings } from '../donors/service.js';
+import { checkDonorCategories, checkMetDonors, recordDonorMeetings } from '../donors/service.js';
 import { checkClosePledges, checkNiyyatDonors } from '../donors/pledges.js';
 import type {
   atiyatSchema,
@@ -295,6 +295,7 @@ export async function saveStep<S extends Step>(
       donors.oldMet = donors.met.length;
     }
     for (const d of donors.newDonors) if (d.tasks) d.tasks = checkTasks(d.tasks, defs);
+    await checkDonorCategories([...(donors.met ?? []), ...donors.newDonors]);
   }
 
   if (step === 'atiyat') {
@@ -390,7 +391,10 @@ export async function submitJadwal(
     }
     doc.set('travel.meterEnd', body.meterEnd);
     doc.set('travel.personalKm', personal);
-    doc.set('travel.personalNote', personal > 0 && body.personalNote ? body.personalNote : undefined);
+    doc.set(
+      'travel.personalNote',
+      personal > 0 && body.personalNote ? body.personalNote : undefined,
+    );
     doc.set('travel.km', body.meterEnd - start - personal);
   }
   if (doc.travel?.mode === 'bus') {

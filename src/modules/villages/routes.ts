@@ -28,8 +28,8 @@ import {
 } from './schemas.js';
 import { updateVillageInfo } from './info.js';
 import { addVillage, listVillages } from './service.js';
-import { villageDonors } from '../donors/service.js';
-import { donorsQuery } from './schemas.js';
+import { donorsForAdmin, updateDonor, villageDonors } from '../donors/service.js';
+import { donorsQuery, updateDonorSchema, villageDonorParams } from './schemas.js';
 
 // Zimmedar: list + add. District and above: pending list, approve, merge, assign, add, correct,
 // duplicates — always inside the caller's own units (scope enforced in manage.ts).
@@ -61,6 +61,18 @@ export function villagesRouter(): Router {
     const { id } = parse(villageIdParams, req.params);
     const { date } = parse(donorsQuery, req.query);
     res.json(await villageDonors(currentUser(req), id, date));
+  });
+
+  /** The Admin corrects a donor's category or note (Usher management, 1 Dec 2026). */
+  router.get('/:id/donor-list', admin, async (req, res) => {
+    const { id } = parse(villageIdParams, req.params);
+    res.json({ donors: await donorsForAdmin(currentUser(req), id) });
+  });
+
+  router.patch('/:id/donors/:donorId', admin, async (req, res) => {
+    const { id, donorId } = parse(villageDonorParams, req.params);
+    const input = parse(updateDonorSchema, req.body);
+    res.json({ donor: await updateDonor(currentUser(req), id, donorId, input) });
   });
 
   router.get('/pending', admin, async (req, res) => {

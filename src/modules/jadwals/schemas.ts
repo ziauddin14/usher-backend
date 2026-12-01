@@ -60,6 +60,15 @@ export const tasksInput = z
   .refine((t) => new Set(t.map((x) => x.id)).size === t.length, 'a task is listed twice');
 export type TaskInput = z.infer<typeof taskInput>;
 
+/** A donor's category (checked against settings.donorCategories) and note (1 Dec 2026). */
+export const donorCategoryInput = z.string().regex(/^[a-z0-9_]{1,40}$/);
+export const donorNoteInput = z.string().trim().max(500);
+const donorExtra = {
+  // An older client sends no category; the app asks it for every new donor.
+  category: donorCategoryInput.optional(),
+  note: donorNoteInput.optional().transform((v) => v || undefined),
+};
+
 export const donorsSchema = z.object({
   oldMet: count,
   oldTasks: tasksInput.optional(),
@@ -69,6 +78,7 @@ export const donorsSchema = z.object({
       z.object({
         donorId: objectId,
         tasks: tasksInput.optional(),
+        ...donorExtra,
         /** Open niyyat of this donor received today (CTO 13 Nov 2026). */
         closePledges: z.array(objectId).max(20).optional(),
       }),
@@ -91,6 +101,7 @@ export const donorsSchema = z.object({
             return m ?? undefined;
           }),
         acres: z.number().min(0).max(100_000).optional(),
+        ...donorExtra,
         tasks: tasksInput.optional(),
       }),
     )

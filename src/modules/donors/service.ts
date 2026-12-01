@@ -2,9 +2,12 @@
 // meeting and its tasks, ticks the ones he met (with what he did), and on submitting the day those
 // meetings are recorded and the day's new donors join the Gaon's list from the next day on.
 import { type AnyBulkWriteOperation, type QueryFilter, Types } from 'mongoose';
+import { audit } from '../../lib/audit.js';
 import type { AuthUser } from '../../lib/auth.js';
 import { connectDb } from '../../lib/db.js';
 import { AppError } from '../../lib/errors.js';
+import { assertInScope } from '../../lib/scope.js';
+import { getDonorCategories } from '../../lib/settings.js';
 import { villageNameKey } from '../../lib/text.js';
 import { karachiDate } from '../../lib/time.js';
 import { Donor, type DonorDoc } from '../../models/donor.js';
@@ -37,7 +40,7 @@ export async function villageDonors(user: AuthUser, villageId: string, date?: st
     .lean();
   const [donors, pledges] = await Promise.all([
     Donor.find(oldOn(usable._id, date ?? karachiDate()))
-      .select('name mobile acres source.kind meetings lastMet lastWusooli')
+      .select('name mobile acres category note source.kind meetings lastMet lastWusooli')
       .sort({ nameKey: 1 })
       .lean(),
     openPledgesOf(usable._id),
@@ -54,6 +57,8 @@ export async function villageDonors(user: AuthUser, villageId: string, date?: st
       name: d.name,
       mobile: d.mobile ?? null,
       acres: d.acres ?? null,
+      category: d.category ?? null,
+      note: d.note?.text ?? null,
       isNew: d.source.kind === 'zimmedar' && d.meetings === 0,
       // Open niyyat of the donor, oldest month first (CTO 13 Nov 2026).
       openPledges: (pledges.get(String(d._id)) ?? []).map((p) => ({
@@ -114,6 +119,68 @@ export async function checkMetDonors(
   }
 }
 
+/** Every category sent must be in settings.donorCategories. */
+export async function checkDonorCategories(
+  list: { category?: string | undefined }[],
+): Promise<void> {
+  const sent = list.flatMap((d) => (d.category ? [d.category] : []));
+  if (sent.length === 0) return;
+  const known = new Set((await getDonorCategories()).map((c) => c.id));
+  if (sent.some((c) => !known.has(c))) {
+    throw new AppError(400, 'VALIDATION_FAILED', 'Unknown donor category', {
+      reason: 'UNKNOWN_DONOR_CATEGORY',
+    });
+  }
+}
+
+/** Admin: the Gaon's donors with category and note, to correct them (1 Dec 2026). No mobiles. */
+export async function donorsForAdmin(caller: AuthUser, villageId: string) {
+  await connectDb();
+  const village = await Village.findById(villageId).select('unitPath').lean();
+  assertInScope(caller, village);
+  const donors = await Donor.find({ villageId: village._id, isActive: true })
+    .select('name acres category note')
+    .sort({ nameKey: 1 })
+    .lean();
+  return donors.map((d) => ({
+    id: String(d._id),
+    name: d.name,
+    acres: d.acres ?? null,
+    category: d.category ?? null,
+    note: d.note?.text ?? null,
+  }));
+}
+
+/** Admin: change a donor's category or note (null clears). Audited. */
+export async function updateDonor(
+  caller: AuthUser,
+  villageId: string,
+  donorId: string,
+  input: { category?: string | null | undefined; note?: string | null | undefined },
+) {
+  await connectDb();
+  const donor = await Donor.findOne({ _id: donorId, villageId, isActive: true });
+  assertInScope(caller, donor);
+  await checkDonorCategories(input.category ? [{ category: input.category }] : []);
+  const before = { category: donor.category ?? null, note: donor.note?.text ?? null };
+  if (input.category !== undefined) donor.set('category', input.category ?? undefined);
+  if (input.note !== undefined) {
+    donor.set('note', input.note ? { text: input.note, date: karachiDate() } : undefined);
+  }
+  await donor.save();
+  const after = { category: donor.category ?? null, note: donor.note?.text ?? null };
+  await audit({
+    action: 'DONOR_UPDATE',
+    actorId: caller.id,
+    actorAjeerCode: caller.ajeerCode,
+    targetType: 'donor',
+    targetId: donorId,
+    unitPath: donor.unitPath,
+    details: { name: donor.name, before, after },
+  });
+  return { id: donorId, ...after };
+}
+
 /**
  * After a jadwal is submitted: each ticked old donor gets this meeting (the latest one is kept),
  * and each new donor of the day joins its Gaon's list (from the next day; marked new until met).
@@ -122,6 +189,33 @@ export async function recordDonorMeetings(
   jadwal: Pick<JadwalDoc, 'date' | 'userId' | 'visits'> & { _id: Types.ObjectId },
 ): Promise<void> {
   const writes: AnyBulkWriteOperation<DonorDoc>[] = [];
+  // After the writes: a category is filled only while the donor has none (then only the Admin
+  // changes it); a note replaces an older one, never a later one (1 Dec 2026).
+  const fills: AnyBulkWriteOperation<DonorDoc>[] = [];
+  const fill = (
+    who: QueryFilter<DonorDoc>,
+    d: { category?: string | null; note?: string | null },
+  ) => {
+    if (d.category) {
+      fills.push({
+        updateOne: {
+          filter: { ...who, category: { $exists: false } },
+          update: { $set: { category: d.category } },
+        },
+      });
+    }
+    if (d.note) {
+      fills.push({
+        updateOne: {
+          filter: {
+            ...who,
+            $or: [{ note: { $exists: false } }, { 'note.date': { $lte: jadwal.date } }],
+          },
+          update: { $set: { note: { text: d.note, date: jadwal.date } } },
+        },
+      });
+    }
+  };
   const villages = await Village.find({ _id: { $in: jadwal.visits.map((v) => v.villageId) } })
     .select('_id unitPath')
     .lean();
@@ -131,6 +225,7 @@ export async function recordDonorMeetings(
     const d = visit.donors;
     if (!d) continue;
     for (const m of d.met ?? []) {
+      fill({ _id: m.donorId }, m);
       const lastMet = {
         date: jadwal.date,
         jadwalId: jadwal._id,
@@ -157,11 +252,13 @@ export async function recordDonorMeetings(
     if (!unitPath) continue;
     for (const n of d.newDonors ?? []) {
       const nameKey = villageNameKey(n.name);
+      const who: QueryFilter<DonorDoc> = n.mobile
+        ? { villageId: visit.villageId, mobile: n.mobile }
+        : { villageId: visit.villageId, nameKey, mobile: { $exists: false } };
+      fill(who, n);
       writes.push({
         updateOne: {
-          filter: n.mobile
-            ? { villageId: visit.villageId, mobile: n.mobile }
-            : { villageId: visit.villageId, nameKey, mobile: { $exists: false } },
+          filter: who,
           update: {
             $setOnInsert: {
               villageId: visit.villageId,
@@ -187,6 +284,7 @@ export async function recordDonorMeetings(
     }
   }
   if (writes.length > 0) await Donor.bulkWrite(writes, { ordered: false });
+  if (fills.length > 0) await Donor.bulkWrite(fills, { ordered: false });
   // Then the day's niyyat (a new donor's niyyat needs the donor just added) — CTO 13 Nov 2026.
   await recordPledges(jadwal, pathOf);
   // And the day's wusooli per donor (CTO 16 Nov 2026).

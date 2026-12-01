@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { VILLAGE_ISSUES } from '../../models/village.js';
+import { donorCategoryInput, donorNoteInput } from '../jadwals/schemas.js';
 
 export const listVillagesQuery = z.object({ q: z.string().trim().max(60).optional() });
 
@@ -84,6 +85,15 @@ export const donorsQuery = z.object({
     .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)
     .optional(),
 });
+
+export const villageDonorParams = z.object({ id: objectId, donorId: objectId });
+/** PATCH /villages/:id/donors/:donorId (1 Dec 2026): null or an empty note clears. */
+export const updateDonorSchema = z
+  .object({
+    category: donorCategoryInput.nullable().optional(),
+    note: donorNoteInput.nullable().optional(),
+  })
+  .refine((v) => v.category !== undefined || v.note !== undefined, 'nothing to change');
 
 /** POST /villages/:id/resolve-issue (CTO 13 Nov 2026). */
 export const resolveIssueSchema = z.object({ kind: z.enum(VILLAGE_ISSUES) });

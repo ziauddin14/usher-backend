@@ -6,12 +6,16 @@ import type { Types } from 'mongoose';
 import { escapeRegex } from '../../lib/scope.js';
 import { Donor } from '../../models/donor.js';
 import { Jadwal } from '../../models/jadwal.js';
+import { getDonorCategories } from '../../lib/settings.js';
+import { categoriesOf } from './donor-categories.js';
 
 export interface DonorWusooliRow {
   date: string;
   ajeerCode: string;
   village: string;
   donor: string;
+  /** The donor's category in Roman Urdu; '' when not entered (1 Dec 2026). */
+  category: string;
   naqd: number;
   jins: string;
   jinsValue: number;
@@ -33,6 +37,7 @@ export async function donorWusooli(
     date: string;
     ajeerCode: string;
     village: string;
+    villageId: Types.ObjectId;
     e: {
       kind: 'naqd' | 'jins' | 'gsb';
       amount: number;
@@ -58,6 +63,7 @@ export async function donorWusooli(
         date: 1,
         ajeerCode: 1,
         village: '$visits.villageName',
+        villageId: '$visits.villageId',
         e: '$visits.atiyat.entries',
       },
     },
@@ -72,11 +78,14 @@ export async function donorWusooli(
         .lean()
     ).map((d) => [String(d._id), d.name]),
   );
+  const of = await categoriesOf(rows.map((r) => ({ ...r.e, villageId: r.villageId })));
+  const labels = new Map((await getDonorCategories()).map((c) => [c.id, c.labelRoman]));
   return rows.map((r) => ({
     date: r.date,
     ajeerCode: r.ajeerCode,
     village: r.village,
     donor: (r.e.donorId ? names.get(String(r.e.donorId)) : r.e.newDonorName) ?? '',
+    category: labels.get(of({ ...r.e, villageId: r.villageId }).category ?? '') ?? '',
     naqd: r.e.kind === 'naqd' ? r.e.amount : 0,
     jins:
       r.e.kind === 'jins'
@@ -95,6 +104,7 @@ export function addDonorWusooliSheet(wb: ExcelJS.Workbook, rows: DonorWusooliRow
     'Ajeer code',
     'Gaon',
     'Donor',
+    'Shoba',
     'Naqd',
     'Jins',
     'Jins qeemat',
@@ -103,20 +113,31 @@ export function addDonorWusooliSheet(wb: ExcelJS.Workbook, rows: DonorWusooliRow
   head.font = { bold: true };
   head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECEBFB' } };
   for (const r of rows) {
-    ws.addRow([r.date, r.ajeerCode, r.village, r.donor, r.naqd, r.jins, r.jinsValue, r.gsb]);
+    ws.addRow([
+      r.date,
+      r.ajeerCode,
+      r.village,
+      r.donor,
+      r.category,
+      r.naqd,
+      r.jins,
+      r.jinsValue,
+      r.gsb,
+    ]);
   }
   ws.addRow([
     'Kul',
     '',
     '',
     `${rows.length} indiraj`,
+    '',
     rows.reduce((s, r) => s + r.naqd, 0),
     '',
     rows.reduce((s, r) => s + r.jinsValue, 0),
     rows.reduce((s, r) => s + r.gsb, 0),
   ]).font = { bold: true };
-  [12, 12, 26, 26, 12, 24, 12, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  ws.getColumn(5).numFmt = '#,##0';
-  ws.getColumn(7).numFmt = '#,##0';
+  [12, 12, 26, 26, 24, 12, 24, 12, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  ws.getColumn(6).numFmt = '#,##0';
+  ws.getColumn(9).numFmt = '#,##0';
   ws.getColumn(8).numFmt = '#,##0';
 }
