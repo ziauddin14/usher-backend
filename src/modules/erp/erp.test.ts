@@ -243,7 +243,9 @@ describe('ERP receipts upload and reports', () => {
           villageName: 'گوٹھ آزمائش',
           atiyat: {
             entries: [
-              { type: 'wusooli', kind: 'naqd', amount: 50000, newDonorName: 'donor alif' },
+              { type: 'wusooli', kind: 'naqd', amount: 46000, newDonorName: 'donor alif' },
+              // His box: its ERP receipt is in his name too (CTO 1 Dec 2026).
+              { type: 'wusooli', kind: 'gsb', amount: 4000, newDonorName: 'donor alif' },
               { type: 'wusooli', kind: 'naqd', amount: 10000, newDonorName: 'Donor Jeem' },
             ],
           },

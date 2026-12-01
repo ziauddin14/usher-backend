@@ -448,7 +448,8 @@ async function writtenWusooli(
 
 /**
  * What one zimmedar wrote per donor in the period (CTO 16 Nov 2026: wusooli per donor), by donor
- * name: naqd plus the jins value, from submitted days. Entries with a mad (before 13 Nov) have no
+ * name: naqd, the jins value and his gharelu sadqa box (the ERP's receipt of a box is in the donor's
+ * name — CTO 1 Dec 2026), from submitted days. Entries with a mad (before 13 Nov) have no
  * donor and are left out.
  */
 async function writtenByDonor(userId: Types.ObjectId, span: { from: string; to: string }) {
@@ -463,9 +464,6 @@ async function writtenByDonor(userId: Types.ObjectId, span: { from: string; to: 
       $match: {
         'visits.atiyat.entries.type': 'wusooli',
         'visits.atiyat.entries.category': { $exists: false },
-        // A donor's box is not compared with his receipts until Shoba Ushar confirms how the ERP
-        // writes it (CTO 1 Dec 2026).
-        'visits.atiyat.entries.kind': { $ne: 'gsb' },
       },
     },
     {
