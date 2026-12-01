@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { normalizeMobile } from '../../lib/mobile.js';
+import { isDateString } from '../../lib/time.js';
 
 const count = z.number().int().min(0).max(100_000);
 /** Money = integer rupees. */
@@ -100,25 +101,32 @@ export const atiyatSchema = z
   .object({
     entries: z
       .array(
-        z.object({
-          type: z.enum(['niyyat', 'wusooli']),
-          // Required for niyyat; a wusooli entry has none (CTO 13 Nov 2026, option A).
-          category: z.string().min(1).max(40).optional(),
-          kind: z.enum(['naqd', 'jins']),
-          // A jins item's value may be unknown (0).
-          amount: rupees,
-          detail: z.string().trim().max(120).optional(),
-          qty: z.number().min(0).max(10_000_000).optional(),
-          unit: z.string().trim().min(1).max(20).optional(),
-          // Niyyat per donor (CTO 13 Nov 2026).
-          niyyatType: z.enum(['ushr', 'atiya']).optional(),
-          dueMonth: z
-            .string()
-            .regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/)
-            .optional(),
-          donorId: objectId.optional(),
-          newDonorName: z.string().trim().min(1).max(80).optional(),
-        }),
+        z
+          .object({
+            type: z.enum(['niyyat', 'wusooli']),
+            // Required for niyyat; a wusooli entry has none (CTO 13 Nov 2026, option A).
+            category: z.string().min(1).max(40).optional(),
+            // gsb = the donor's gharelu sadqa box (Usher management, 1 Dec 2026).
+            kind: z.enum(['naqd', 'jins', 'gsb']),
+            /** A jins wusooli that is an animal. */
+            material: z.literal('janwar').optional(),
+            // A jins item's value may be unknown (0).
+            amount: rupees,
+            detail: z.string().trim().max(120).optional(),
+            qty: z.number().min(0).max(10_000_000).optional(),
+            unit: z.string().trim().min(1).max(20).optional(),
+            // Niyyat per donor (CTO 13 Nov 2026).
+            niyyatType: z.enum(['ushr', 'atiya']).optional(),
+            dueMonth: z
+              .string()
+              .regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/)
+              .optional(),
+            /** The full date (1 Dec 2026); the month follows it. An older client sends the month only. */
+            dueDate: z.string().refine(isDateString, 'must be a date').optional(),
+            donorId: objectId.optional(),
+            newDonorName: z.string().trim().min(1).max(80).optional(),
+          })
+          .transform((e) => (e.dueDate ? { ...e, dueMonth: e.dueDate.slice(0, 7) } : e)),
       )
       .max(100),
     gsb: z.object({ boxesOpened: count, amount: rupees }).optional(),
@@ -165,7 +173,21 @@ export const atiyatSchema = z
     message: 'a naqd amount must be at least 1',
     path: ['entries'],
   })
-  .refine((b) => b.entries.every((e) => e.kind === 'naqd' || e.category || (e.detail && e.qty)), {
+  .refine(
+    (b) => b.entries.every((e) => e.kind !== 'gsb' || (e.type === 'wusooli' && !e.category)),
+    {
+      message: 'a gharelu sadqa box is a wusooli of a donor',
+      path: ['entries'],
+    },
+  )
+  .refine(
+    (b) =>
+      b.entries.every(
+        (e) => !e.material || (e.type === 'wusooli' && e.kind === 'jins' && !e.category),
+      ),
+    { message: 'janwar is a jins wusooli of a donor', path: ['entries'] },
+  )
+  .refine((b) => b.entries.every((e) => e.kind !== 'jins' || e.category || (e.detail && e.qty)), {
     message: 'a jins wusooli entry needs what (detail) and how much (qty)',
     path: ['entries'],
   });

@@ -29,6 +29,8 @@ const pledgeSchema = new Schema(
     unit: { type: String },
     /** The month by which it is expected (YYYY-MM). */
     dueMonth: { type: String, required: true, match: /^\d{4}-(0[1-9]|1[0-2])$/ },
+    /** The date it is expected (Usher management, 1 Dec 2026); older niyyat have only the month. */
+    dueDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
     status: { type: String, enum: ['open', 'received', 'cancelled'], required: true },
     received: {
       type: new Schema(
@@ -49,6 +51,8 @@ pledgeSchema.index({ jadwalId: 1, visitId: 1, entry: 1 }, { unique: true });
 pledgeSchema.index({ donorId: 1, status: 1 });
 pledgeSchema.index({ unitPath: 1, status: 1, dueMonth: 1 });
 pledgeSchema.index({ userId: 1, status: 1 });
+// Reminders: the open niyyat of a zimmedar's Gaon due today or tomorrow.
+pledgeSchema.index({ villageId: 1, status: 1, dueDate: 1 });
 
 export type PledgeDoc = InferSchemaType<typeof pledgeSchema>;
 

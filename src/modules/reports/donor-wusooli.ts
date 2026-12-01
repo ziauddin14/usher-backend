@@ -15,6 +15,8 @@ export interface DonorWusooliRow {
   naqd: number;
   jins: string;
   jinsValue: number;
+  /** Gharelu sadqa box (Usher management, 1 Dec 2026). */
+  gsb: number;
 }
 
 /** Rows for a unit (its path and below) or one zimmedar, from `from` to `to` (Karachi dates). */
@@ -32,7 +34,7 @@ export async function donorWusooli(
     ajeerCode: string;
     village: string;
     e: {
-      kind: 'naqd' | 'jins';
+      kind: 'naqd' | 'jins' | 'gsb';
       amount: number;
       detail?: string;
       qty?: number;
@@ -81,17 +83,27 @@ export async function donorWusooli(
         ? `${r.e.qty ?? ''} ${r.e.unit ?? ''} ${r.e.detail ?? ''}`.replace(/ +/g, ' ').trim()
         : '',
     jinsValue: r.e.kind === 'jins' ? r.e.amount : 0,
+    gsb: r.e.kind === 'gsb' ? r.e.amount : 0,
   }));
 }
 
 /** A "Donor wusooli" sheet (Roman Urdu headers, like the dashboard). */
 export function addDonorWusooliSheet(wb: ExcelJS.Workbook, rows: DonorWusooliRow[]): void {
   const ws = wb.addWorksheet('Donor wusooli', { views: [{ state: 'frozen', ySplit: 1 }] });
-  const head = ws.addRow(['Tareekh', 'Ajeer code', 'Gaon', 'Donor', 'Naqd', 'Jins', 'Jins qeemat']);
+  const head = ws.addRow([
+    'Tareekh',
+    'Ajeer code',
+    'Gaon',
+    'Donor',
+    'Naqd',
+    'Jins',
+    'Jins qeemat',
+    'Gharelu box',
+  ]);
   head.font = { bold: true };
   head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECEBFB' } };
   for (const r of rows) {
-    ws.addRow([r.date, r.ajeerCode, r.village, r.donor, r.naqd, r.jins, r.jinsValue]);
+    ws.addRow([r.date, r.ajeerCode, r.village, r.donor, r.naqd, r.jins, r.jinsValue, r.gsb]);
   }
   ws.addRow([
     'Kul',
@@ -101,8 +113,10 @@ export function addDonorWusooliSheet(wb: ExcelJS.Workbook, rows: DonorWusooliRow
     rows.reduce((s, r) => s + r.naqd, 0),
     '',
     rows.reduce((s, r) => s + r.jinsValue, 0),
+    rows.reduce((s, r) => s + r.gsb, 0),
   ]).font = { bold: true };
-  [12, 12, 26, 26, 12, 24, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  [12, 12, 26, 26, 12, 24, 12, 12].forEach((w, i) => (ws.getColumn(i + 1).width = w));
   ws.getColumn(5).numFmt = '#,##0';
   ws.getColumn(7).numFmt = '#,##0';
+  ws.getColumn(8).numFmt = '#,##0';
 }
