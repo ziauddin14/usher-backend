@@ -80,7 +80,10 @@ const visitSchema = new Schema({
                * brings the mad.
                */
               category: { type: String },
-              kind: { type: String, enum: ['naqd', 'jins'], required: true },
+              /** gsb: the donor's gharelu sadqa box (Usher management, 1 Dec 2026); wusooli only. */
+              kind: { type: String, enum: ['naqd', 'jins', 'gsb'], required: true },
+              /** Marks a jins wusooli that is an animal (its type in detail, how many in qty). */
+              material: { type: String, enum: ['janwar'] },
               amount: { ...money, required: true },
               /** Jins: what (e.g. گندم). */
               detail: { type: String },
@@ -93,12 +96,15 @@ const visitSchema = new Schema({
                */
               niyyatType: { type: String, enum: ['ushr', 'atiya'] },
               dueMonth: { type: String, match: /^\d{4}-(0[1-9]|1[0-2])$/ },
+              /** The full date (Usher management, 1 Dec 2026); older niyyat have only the month. */
+              dueDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
               donorId: { type: Schema.Types.ObjectId, ref: 'Donor' },
               newDonorName: { type: String },
             },
             { _id: false },
           ),
         ],
+        /** The Gaon's boxes without a donor: days saved before 1 Dec 2026 only. */
         gsb: { type: new Schema({ boxesOpened: count, amount: money }, { _id: false }) },
       },
       { _id: false },

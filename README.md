@@ -480,3 +480,18 @@ zimmedar's Gaon list and the dashboard Gaon list. It is audited as `VILLAGE_REJE
 reason. A Gaon already in any jadwal (draft or submitted) is refused with 409 `VILLAGE_HAS_VISITS`;
 merge it into the right Gaon instead. The same name can be added again later. The village import
 never matches a rejected Gaon. An approved Gaon cannot be rejected.
+
+## Atiyat per donor: box, animal, full date (Usher management, 1 Dec 2026)
+
+- **Gharelu sadqa box:** a wusooli entry with `kind: "gsb"`, the donor and an amount ≥ 1 (no mad, no
+  jins fields). It counts in wusooli, in the reward and in `gsbAmount`; `gsbBoxes` counts each donor
+  of a visit once. A box alone never closes a niyyat and is not the donor's `lastWusooli`. The
+  Gaon-level `atiyat.gsb` (days before 1 Dec 2026) stays and is still added. The "Donor wusooli" Excel
+  sheet has a "Gharelu box" column. The ERP comparison leaves boxes out until Shoba Ushar confirms
+  how the ERP writes them.
+- **Animal:** a jins wusooli with `material: "janwar"` (detail = which, qty = how many). Like every
+  jins, its value is not in the reward until management decides.
+- **Niyyat date:** `dueDate` (YYYY-MM-DD) on a niyyat entry; `dueMonth` follows it. Older niyyat and
+  older clients have only the month.
+- **Reminders:** `GET /me/reminders` — open niyyat due today or tomorrow (Karachi) in the Gaon the
+  zimmedar holds now; no mobile numbers.

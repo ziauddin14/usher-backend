@@ -167,7 +167,10 @@ describe('niyyat per donor', () => {
   });
 
   it('reports: open now (by type, by month), written and received in the period', async () => {
-    const own = await as(arif).get('/me/pledges?period=month').expect(200);
+    // A range: on the 1st of a month yesterday is in another month.
+    const own = await as(arif)
+      .get(`/me/pledges?period=range&from=${yesterday}&date=${today}`)
+      .expect(200);
     expect(own.body.open).toMatchObject({
       count: 1,
       naqd: 5000,
@@ -180,7 +183,9 @@ describe('niyyat per donor', () => {
       jins: [{ item: 'گندم', unit: 'بوری', qty: 12 }],
     });
     expect(own.body.made.count).toBe(2);
-    const unit = await as(district).get('/dash/units/GHOTKI/pledges?period=month').expect(200);
+    const unit = await as(district)
+      .get(`/dash/units/GHOTKI/pledges?period=range&from=${yesterday}&date=${today}`)
+      .expect(200);
     expect(unit.body.open.count).toBe(1);
     expect(unit.body.received.count).toBe(1);
   });

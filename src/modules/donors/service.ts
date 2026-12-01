@@ -65,6 +65,7 @@ export async function villageDonors(user: AuthUser, villageId: string, date?: st
         qty: p.qty ?? null,
         unit: p.unit ?? null,
         dueMonth: p.dueMonth,
+        dueDate: p.dueDate ?? null,
         date: p.date,
       })),
       // The latest wusooli from the donor (CTO 16 Nov 2026).

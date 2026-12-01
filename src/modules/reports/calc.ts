@@ -4,9 +4,12 @@ export interface AtiyatEntry {
   type: 'niyyat' | 'wusooli';
   /** Absent on a wusooli entry from 13 Nov 2026 (no mad, CTO option A). */
   category?: string | null;
-  kind: 'naqd' | 'jins';
+  /** gsb: a donor's gharelu sadqa box (Usher management, 1 Dec 2026). */
+  kind: 'naqd' | 'jins' | 'gsb';
   amount: number;
   detail?: string | null;
+  donorId?: string | { toHexString(): string } | null;
+  newDonorName?: string | null;
 }
 
 export interface VisitInput {
@@ -57,30 +60,39 @@ export interface DayTotals {
 
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
+const donorKey = (id: AtiyatEntry['donorId']) =>
+  typeof id === 'string' ? id : (id?.toHexString() ?? null);
+
 /**
  * Atiyat of one visit: niyyat never counts in wusooli; GSB counts in wusooli and reward. A wusooli
  * entry without a mad (CTO 13 Nov 2026, option A — until the reward work): its naqd counts in the
- * reward, its jins value does not. An entry with a mad keeps the category rule.
+ * reward, its jins value does not. An entry with a mad keeps the category rule. Since 1 Dec 2026 the
+ * GSB is written per donor: one box per donor, however many lines; a Gaon's boxes of an older day
+ * (atiyat.gsb) are added as they were.
  */
 export function visitAtiyatTotals(atiyat: VisitInput['atiyat'], categories: CategoryRule[]) {
   const included = new Set(categories.filter((c) => c.rewardIncluded).map((c) => c.id));
   let niyyat = 0;
   let wusooli = 0;
   let rewardWusooli = 0;
+  let gsbAmount = n(atiyat?.gsb?.amount);
+  const boxOwners = new Set<string>();
   for (const e of atiyat?.entries ?? []) {
     if (e.type === 'niyyat') {
       niyyat += n(e.amount);
+    } else if (e.kind === 'gsb') {
+      gsbAmount += n(e.amount);
+      boxOwners.add(donorKey(e.donorId) ?? `new:${e.newDonorName ?? ''}`);
     } else {
       wusooli += n(e.amount);
       if (e.category ? included.has(e.category) : e.kind === 'naqd') rewardWusooli += n(e.amount);
     }
   }
-  const gsbAmount = n(atiyat?.gsb?.amount);
   return {
     niyyat,
     wusooli: wusooli + gsbAmount,
     rewardWusooli: rewardWusooli + gsbAmount,
-    gsbBoxes: n(atiyat?.gsb?.boxesOpened),
+    gsbBoxes: n(atiyat?.gsb?.boxesOpened) + boxOwners.size,
     gsbAmount,
   };
 }

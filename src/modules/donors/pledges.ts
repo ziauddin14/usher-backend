@@ -4,11 +4,16 @@
 // and ticks "وصول ہو گئی". Pledges are never deleted (a niyyat removed from a reopened day is
 // marked cancelled).
 import { type AnyBulkWriteOperation, type QueryFilter, Types } from 'mongoose';
+import type { AuthUser } from '../../lib/auth.js';
+import { connectDb } from '../../lib/db.js';
 import { AppError } from '../../lib/errors.js';
+import { districtPathOf } from '../../lib/scope.js';
 import { villageNameKey } from '../../lib/text.js';
+import { addDays, karachiDate } from '../../lib/time.js';
 import { Donor } from '../../models/donor.js';
 import type { JadwalDoc } from '../../models/jadwal.js';
 import { Pledge, type PledgeDoc } from '../../models/pledge.js';
+import { Village } from '../../models/village.js';
 import { checkMetDonors } from './service.js';
 
 interface NiyyatEntry {
@@ -71,7 +76,8 @@ export async function checkClosePledges(
 /**
  * After a jadwal is submitted (CTO 16 Nov 2026): each donor who gave wusooli gets it as the latest
  * wusooli, and the donor's niyyat still open from before that day close on their own ("wusool",
- * marked byWusooli). A later wusooli is never replaced by an earlier (back-dated) one.
+ * marked byWusooli). A later wusooli is never replaced by an earlier (back-dated) one. A gharelu
+ * sadqa box alone is neither: it never closes a niyyat (Usher management, 1 Dec 2026).
  */
 export async function recordDonorWusooli(
   jadwal: Pick<JadwalDoc, 'date' | 'visits'> & { _id: Types.ObjectId },
@@ -79,7 +85,7 @@ export async function recordDonorWusooli(
   const byDonor = new Map<string, { naqd: number; jins: string[] }>();
   for (const visit of jadwal.visits) {
     for (const e of visit.atiyat?.entries ?? []) {
-      if (e.type !== 'wusooli' || e.category) continue;
+      if (e.type !== 'wusooli' || e.category || e.kind === 'gsb') continue;
       let donorId = e.donorId ? String(e.donorId) : null;
       if (!donorId && e.newDonorName) {
         const d = await Donor.findOne({
@@ -151,7 +157,7 @@ export async function recordPledges(
     const entries = visit.atiyat?.entries ?? [];
     for (let i = 0; i < entries.length; i += 1) {
       const e = entries[i]!;
-      if (!perDonor(e) || !e.niyyatType || !e.dueMonth) continue;
+      if (!perDonor(e) || !e.niyyatType || !e.dueMonth || e.kind === 'gsb') continue;
       let donorId = e.donorId ?? null;
       if (!donorId && e.newDonorName) {
         const d = await Donor.findOne({
@@ -178,10 +184,12 @@ export async function recordPledges(
               kind: e.kind,
               amount: e.amount,
               dueMonth: e.dueMonth,
+              ...(e.dueDate ? { dueDate: e.dueDate } : {}),
               ...(e.detail ? { item: e.detail } : {}),
               ...(typeof e.qty === 'number' ? { qty: e.qty } : {}),
               ...(e.unit ? { unit: e.unit } : {}),
             },
+            ...(e.dueDate ? {} : { $unset: { dueDate: 1 } }),
             // A pledge received meanwhile stays received.
             $setOnInsert: { status: 'open' },
           },
@@ -215,12 +223,62 @@ export async function recordPledges(
 /** Open pledges of a Gaon's donors, by donor id (for the donor list). */
 export async function openPledgesOf(villageId: Types.ObjectId) {
   const list = await Pledge.find({ villageId, status: 'open' })
-    .select('donorId niyyatType kind amount item qty unit dueMonth date')
-    .sort({ dueMonth: 1 })
+    .select('donorId niyyatType kind amount item qty unit dueMonth dueDate date')
+    .sort({ dueMonth: 1, dueDate: 1 })
     .lean();
   const by = new Map<string, typeof list>();
   for (const p of list) by.set(String(p.donorId), [...(by.get(String(p.donorId)) ?? []), p]);
   return by;
+}
+
+/**
+ * Reminders (Usher management, 1 Dec 2026): the open niyyat due today or tomorrow in the Gaon the
+ * zimmedar holds now — whoever wrote it, as on the Gaon's donor list. Niyyat with only a month have
+ * none. Never a donor's mobile.
+ */
+export async function pledgeReminders(user: AuthUser) {
+  await connectDb();
+  const today = karachiDate();
+  const tomorrow = addDays(today, 1);
+  const villages = await Village.find({
+    assignedTo: new Types.ObjectId(user.id),
+    unitPath: districtPathOf(user.unitPath) ?? user.unitPath,
+    status: { $in: ['approved', 'pending'] },
+  })
+    .select('name')
+    .lean();
+  const names = new Map(villages.map((v) => [String(v._id), v.name]));
+  const due = await Pledge.find({
+    villageId: { $in: villages.map((v) => v._id) },
+    status: 'open',
+    dueDate: { $in: [today, tomorrow] },
+  })
+    .select('donorId villageId niyyatType kind amount item qty unit dueDate')
+    .sort({ dueDate: 1, villageId: 1 })
+    .limit(200)
+    .lean();
+  const donors = new Map(
+    (
+      await Donor.find({ _id: { $in: due.map((p) => p.donorId) } })
+        .select('name')
+        .lean()
+    ).map((d) => [String(d._id), d.name]),
+  );
+  return {
+    today,
+    reminders: due.map((p) => ({
+      id: String(p._id),
+      when: p.dueDate === today ? ('today' as const) : ('tomorrow' as const),
+      village: names.get(String(p.villageId)) ?? '',
+      donor: donors.get(String(p.donorId)) ?? '',
+      niyyatType: p.niyyatType,
+      kind: p.kind,
+      amount: p.amount,
+      item: p.item ?? null,
+      qty: p.qty ?? null,
+      unit: p.unit ?? null,
+    })),
+  };
 }
 
 export interface PledgeSums {

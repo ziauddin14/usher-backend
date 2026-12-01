@@ -3,6 +3,7 @@ import { currentUser, requireAuth, requireRole } from '../../lib/auth.js';
 import { parse } from '../../lib/errors.js';
 import { buildMeWorkbook } from './export.js';
 import { summaryQuery } from './schemas.js';
+import { pledgeReminders } from '../donors/pledges.js';
 import { myErp } from '../erp/service.js';
 import { resetTestData } from '../test-user/service.js';
 import { exportRows, myPledges, myTasks, reward, summary } from './service.js';
@@ -30,6 +31,11 @@ export function meRouter(): Router {
   /** Own niyyat: open now (by type, by month), written and received in the period. */
   router.get('/pledges', async (req, res) => {
     res.json(await myPledges(currentUser(req), parse(summaryQuery, req.query)));
+  });
+
+  /** Open niyyat due today or tomorrow in his Gaon (Usher management, 1 Dec 2026). */
+  router.get('/reminders', async (req, res) => {
+    res.json(await pledgeReminders(currentUser(req)));
   });
 
   /** Test-mode zimmedar only: clear all his test data now (CTO 13 Nov 2026). */

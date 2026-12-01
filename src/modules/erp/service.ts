@@ -463,6 +463,9 @@ async function writtenByDonor(userId: Types.ObjectId, span: { from: string; to: 
       $match: {
         'visits.atiyat.entries.type': 'wusooli',
         'visits.atiyat.entries.category': { $exists: false },
+        // A donor's box is not compared with his receipts until Shoba Ushar confirms how the ERP
+        // writes it (CTO 1 Dec 2026).
+        'visits.atiyat.entries.kind': { $ne: 'gsb' },
       },
     },
     {
