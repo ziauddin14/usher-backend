@@ -217,11 +217,16 @@ export async function dashExport(
 
   const c = await childrenTable(caller, q.code, q.period, q.date, q.from);
   const tiers = c.rows[0]?.onTrack.map((o) => o.amount) ?? [];
+  // Jama · jari · not started, only for today itself (Usher management, 1 Dec 2026).
+  const isToday = c.period === 'day' && c.date === c.today;
+  const now = (t: { submitted: number; jari: number; nahi: number }) =>
+    isToday ? [t.submitted, t.jari, t.nahi] : [];
   const file = await workbook(
     `${c.unit.name} — ${c.childLevel} · ${c.from} – ${c.to}`,
     [
       'Unit',
       'Zimmedaran',
+      ...(isToday ? ['Aaj jama', 'Aaj jari', 'Aaj shuru nahi'] : []),
       'Jadwal jama % (aaj)',
       'Field activity % (aaj)',
       'Gaon visits',
@@ -233,6 +238,7 @@ export async function dashExport(
     c.rows.map((r) => [
       r.unit.name,
       r.zimmedaran,
+      ...now(r.today),
       r.today.submittedPct,
       r.today.fieldPct,
       r.kpis.villages,
@@ -244,6 +250,11 @@ export async function dashExport(
     [
       'Kul',
       c.rows.reduce((s, r) => s + r.zimmedaran, 0),
+      ...now({
+        submitted: c.rows.reduce((s, r) => s + r.today.submitted, 0),
+        jari: c.rows.reduce((s, r) => s + r.today.jari, 0),
+        nahi: c.rows.reduce((s, r) => s + r.today.nahi, 0),
+      }),
       percent(
         c.rows.reduce((s, r) => s + r.today.submitted, 0),
         c.rows.reduce((s, r) => s + r.zimmedaran, 0),

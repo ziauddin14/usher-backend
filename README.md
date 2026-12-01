@@ -511,3 +511,10 @@ never matches a rejected Gaon. An approved Gaon cannot be rejected.
 - `GET /dash/units/:code/donor-categories` (period filters): donors on the lists now, donors who gave,
   naqd, jins value and box by category; the last row (`id: null`) = not entered. Excel: a "Donor shoba"
   sheet and a "Shoba" column in "Donor wusooli".
+
+## Today's jama · jari · not started on every level (Usher management, 1 Dec 2026)
+
+`GET /dash/units/:code/children` also returns `today` (Karachi). The dashboard and print show each
+unit's `today.submitted` · `today.jari` · `today.nahi` (together = its active zimmedaran) only when the
+period is the day and the date is today; counts, never a percentage. The children Excel has three
+columns in the same case: "Aaj jama", "Aaj jari", "Aaj shuru nahi".

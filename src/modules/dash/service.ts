@@ -348,6 +348,8 @@ export async function childrenTable(
     childLevel: LEVEL_ORDER[LEVEL_ORDER.indexOf(unit.level) + 1] ?? 'district',
     period: data.period,
     date: data.date,
+    /** The Karachi day the `today` counts of each row are about. */
+    today: data.today,
     from: data.from,
     to: data.to,
     rows,
