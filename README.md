@@ -487,8 +487,8 @@ never matches a rejected Gaon. An approved Gaon cannot be rejected.
   jins fields). It counts in wusooli, in the reward and in `gsbAmount`; `gsbBoxes` counts each donor
   of a visit once. A box alone never closes a niyyat and is not the donor's `lastWusooli`. The
   Gaon-level `atiyat.gsb` (days before 1 Dec 2026) stays and is still added. The "Donor wusooli" Excel
-  sheet has a "Gharelu box" column. The ERP comparison leaves boxes out until Shoba Ushar confirms
-  how the ERP writes them.
+  sheet has a "Gharelu box" column. The ERP comparison counts the box in what was written for the donor:
+  the ERP's receipt of a box is in the donor's name (CTO 1 Dec 2026).
 - **Animal:** a jins wusooli with `material: "janwar"` (detail = which, qty = how many). Like every
   jins, its value is not in the reward until management decides.
 - **Niyyat date:** `dueDate` (YYYY-MM-DD) on a niyyat entry; `dueMonth` follows it. Older niyyat and
