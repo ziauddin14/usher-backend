@@ -16,6 +16,7 @@ import { KPI_KEYS, type Kpis, periodRange } from '../me/service.js';
 import { periodFor, type RewardRules, rewardStatus } from '../reports/reward.js';
 import { taskCounts } from '../reports/tasks.js';
 import { pledgeReport } from '../donors/pledges.js';
+import { donorCategoryReport } from '../reports/donor-categories.js';
 import type { DashPeriod } from './schemas.js';
 
 const LEVEL_ORDER: UnitLevel[] = ['pakistan', 'suba', 'division', 'district', 'tehsil'];
@@ -347,6 +348,8 @@ export async function childrenTable(
     childLevel: LEVEL_ORDER[LEVEL_ORDER.indexOf(unit.level) + 1] ?? 'district',
     period: data.period,
     date: data.date,
+    /** The Karachi day the `today` counts of each row are about. */
+    today: data.today,
     from: data.from,
     to: data.to,
     rows,
@@ -517,4 +520,27 @@ export async function unitPledges(
     rangeFrom,
   );
   return { unit, ...(await pledgeReport({ unitPath: pathRegex(unit.path) }, span)) };
+}
+
+/** GET /dash/units/:code/donor-categories — donors and wusooli by category (1 Dec 2026). */
+export async function unitDonorCategories(
+  caller: AuthUser,
+  code: string,
+  period: DashPeriod,
+  date?: string,
+  rangeFrom?: string,
+) {
+  const unit = await unitInScope(caller, code);
+  const settings = await getSettings();
+  const today = karachiDate();
+  const day = date && date < today ? date : today;
+  const { from, to } = periodRange(
+    period,
+    day,
+    today,
+    settings.weekStartsOn,
+    await getRewardRules(),
+    rangeFrom,
+  );
+  return { unit, from, to, rows: await donorCategoryReport(unit.path, from, to) };
 }

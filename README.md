@@ -495,3 +495,26 @@ never matches a rejected Gaon. An approved Gaon cannot be rejected.
   older clients have only the month.
 - **Reminders:** `GET /me/reminders` — open niyyat due today or tomorrow (Karachi) in the Gaon the
   zimmedar holds now; no mobile numbers.
+
+## Donor category and note (Usher management, 1 Dec 2026)
+
+- One main category per donor, no sub-category: `settings.donorCategories`, seed default in
+  `src/modules/settings/donor-categories.ts` (`land` = the app asks the area straight away).
+  `GET /meta` returns `donorCategories`. A live settings document without the list uses the default.
+- `PUT …/visits/:visitId/donors`: `category` and `note` (up to 500 letters, optional) on each new
+  donor and each met donor. Unknown category: 400 `UNKNOWN_DONOR_CATEGORY`. The app requires a
+  category for a new donor; the API accepts none, for an older client.
+- On submit a category is filled only while the donor has none; afterwards only the Admin changes it.
+  A note replaces the donor's earlier note, never a later one; each day keeps what was written on it.
+- Admin: `GET /villages/:id/donor-list` (no mobiles) and `PATCH /villages/:id/donors/:donorId
+  { category?, note? }` (null clears), audited as `DONOR_UPDATE`.
+- `GET /dash/units/:code/donor-categories` (period filters): donors on the lists now, donors who gave,
+  naqd, jins value and box by category; the last row (`id: null`) = not entered. Excel: a "Donor shoba"
+  sheet and a "Shoba" column in "Donor wusooli".
+
+## Today's jama · jari · not started on every level (Usher management, 1 Dec 2026)
+
+`GET /dash/units/:code/children` also returns `today` (Karachi). The dashboard and print show each
+unit's `today.submitted` · `today.jari` · `today.nahi` (together = its active zimmedaran) only when the
+period is the day and the date is today; counts, never a percentage. The children Excel has three
+columns in the same case: "Aaj jama", "Aaj jari", "Aaj shuru nahi".

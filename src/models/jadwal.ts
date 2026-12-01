@@ -40,6 +40,9 @@ const visitSchema = new Schema({
               {
                 donorId: { type: Schema.Types.ObjectId, ref: 'Donor', required: true },
                 tasks,
+                /** The old donor's category (while he has none) and a note (1 Dec 2026). */
+                category: { type: String },
+                note: { type: String },
                 /** Open niyyat of this donor received today ("وصول ہو گئی", CTO 13 Nov 2026). */
                 closePledges: {
                   type: [{ type: Schema.Types.ObjectId, ref: 'Pledge' }],
@@ -57,6 +60,9 @@ const visitSchema = new Schema({
               name: { type: String, required: true },
               mobile: { type: String, match: /^03\d{9}$/ },
               acres: { type: Number, min: 0 },
+              /** settings.donorCategories id and a free note (Usher management, 1 Dec 2026). */
+              category: { type: String },
+              note: { type: String },
               /** What was done with this donor (multi-select). */
               tasks,
             },

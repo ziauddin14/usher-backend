@@ -82,6 +82,21 @@ const settingSchema = new Schema(
       ],
       default: undefined,
     },
+    /** Donor categories (Usher management, 1 Dec 2026); absent → the seed default list. */
+    donorCategories: {
+      type: [
+        new Schema(
+          {
+            id: { type: String, required: true },
+            ...labelled,
+            order: { type: Number, required: true },
+            land: { type: Boolean },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
   },
   { timestamps: true },
 );

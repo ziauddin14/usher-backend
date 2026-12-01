@@ -16,6 +16,7 @@ import { unitErp, userErp } from '../erp/service.js';
 import {
   childrenTable,
   overview,
+  unitDonorCategories,
   unitPledges,
   unitTasks,
   unitVillages,
@@ -73,6 +74,13 @@ export function dashRouter(): Router {
     const { code } = parse(unitParams, req.params);
     const { period, date, from } = parse(periodQuery, req.query);
     res.json(await unitPledges(currentUser(req), code, period, date, from));
+  });
+
+  /** Donors and wusooli by category (Usher management, 1 Dec 2026). */
+  router.get('/units/:code/donor-categories', async (req, res) => {
+    const { code } = parse(unitParams, req.params);
+    const { period, date, from } = parse(periodQuery, req.query);
+    res.json(await unitDonorCategories(currentUser(req), code, period, date, from));
   });
 
   router.get('/units/:code/villages', async (req, res) => {

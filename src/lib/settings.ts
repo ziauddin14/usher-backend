@@ -9,6 +9,10 @@ import {
   type DonorTaskDef,
 } from '../modules/settings/donor-tasks.js';
 import { type CropDef, DEFAULT_CROPS } from '../modules/settings/crops.js';
+import {
+  DEFAULT_DONOR_CATEGORIES,
+  type DonorCategoryDef,
+} from '../modules/settings/donor-categories.js';
 
 const TTL_MS = 60_000;
 
@@ -44,6 +48,13 @@ export async function getCrops(): Promise<CropDef[]> {
   const list = (await getSettings()).crops;
   const crops = list && list.length > 0 ? (list as CropDef[]) : DEFAULT_CROPS;
   return [...crops].sort((a, b) => a.order - b.order);
+}
+
+/** Donor categories in order (settings.donorCategories, or the seed default while it has none). */
+export async function getDonorCategories(): Promise<DonorCategoryDef[]> {
+  const list = (await getSettings()).donorCategories;
+  const defs = list && list.length > 0 ? (list as DonorCategoryDef[]) : DEFAULT_DONOR_CATEGORIES;
+  return [...defs].sort((a, b) => a.order - b.order);
 }
 
 function ordered(list: unknown[] | null | undefined, fallback: DonorTaskDef[]): DonorTaskDef[] {

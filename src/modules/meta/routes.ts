@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { requireAuth } from '../../lib/auth.js';
-import { getCrops, getDonorTasks, getOtherWork, getSettings } from '../../lib/settings.js';
+import {
+  getCrops,
+  getDonorCategories,
+  getDonorTasks,
+  getOtherWork,
+  getSettings,
+} from '../../lib/settings.js';
 import { karachiDate } from '../../lib/time.js';
 
 export function metaRouter(): Router {
@@ -20,6 +26,7 @@ export function metaRouter(): Router {
       donorTasks: await getDonorTasks(),
       otherWork: await getOtherWork(),
       crops: await getCrops(),
+      donorCategories: await getDonorCategories(),
     });
   });
 

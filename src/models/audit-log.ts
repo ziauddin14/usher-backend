@@ -37,6 +37,8 @@ export const AUDIT_ACTIONS = [
   'JADWAL_CORRECT',
   'USER_CREATE',
   'USER_EXTRA_UNITS',
+  // A donor's category or note changed by the Admin (Usher management, 1 Dec 2026).
+  'DONOR_UPDATE',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

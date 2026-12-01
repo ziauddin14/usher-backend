@@ -51,7 +51,14 @@ const decide = (
 
 interface Tiles {
   zimmedaran: number;
-  today: { submitted: number; field: number; submittedPct: number; fieldPct: number };
+  today: {
+    submitted: number;
+    jari: number;
+    nahi: number;
+    field: number;
+    submittedPct: number;
+    fieldPct: number;
+  };
 }
 const ghotkiTiles = async () =>
   ((await get('/dash/units/GHOTKI/overview', '9040001').expect(200)).body as { tiles: Tiles })
@@ -243,6 +250,19 @@ describe('official-duty approval of a full-day mashwara', () => {
 
     // Excel children: the same per-row percentages, and the totals row recomputed from sums.
     const c = await xlsx('/dash/export.xlsx?view=children&code=SUKKUR&period=day');
+    // Today's jama · jari · not started: the three make up the zimmedaran (1 Dec 2026).
+    const nowCols = ['Aaj jama', 'Aaj jari', 'Aaj shuru nahi'].map((h) => c.col(h));
+    const nowRow = Array.from({ length: c.ws.rowCount }, (_, i) => c.ws.getRow(i + 1)).find(
+      (r) => r.getCell(1).text === g.unit.name,
+    )!;
+    expect(nowCols.map((n) => Number(nowRow.getCell(n).value))).toEqual([
+      g.today.submitted,
+      g.today.jari,
+      g.today.nahi,
+    ]);
+    expect(g.today.submitted + g.today.jari + g.today.nahi).toBe(g.zimmedaran);
+    const old = await xlsx('/dash/export.xlsx?view=children&code=SUKKUR&period=month');
+    expect(old.col('Aaj jari')).toBeLessThanOrEqual(0);
     const jamaCol = c.col('Jadwal jama % (aaj)');
     const fieldCol = c.col('Field activity % (aaj)');
     expect(jamaCol).toBeGreaterThan(0);

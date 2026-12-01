@@ -13,6 +13,11 @@ import {
   donorWusooli,
 } from '../reports/donor-wusooli.js';
 import {
+  addDonorCategorySheet,
+  type DonorCategoryRow,
+  donorCategoryReport,
+} from '../reports/donor-categories.js';
+import {
   childrenTable,
   percent,
   type TodayStatus,
@@ -43,6 +48,7 @@ async function workbook(
   totals: Cell[],
   tasks?: TaskCounts,
   donors?: DonorWusooliRow[],
+  categories?: DonorCategoryRow[],
 ) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Report', { views: [{ state: 'frozen', ySplit: 2 }] });
@@ -58,6 +64,7 @@ async function workbook(
   });
   if (tasks) addTaskSheet(wb, tasks);
   if (donors) addDonorWusooliSheet(wb, donors);
+  if (categories) addDonorCategorySheet(wb, categories);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -203,17 +210,23 @@ export async function dashExport(
       ],
       await unitTasks(caller, q.code, q.period, q.date, q.from),
       await donorWusooli({ unitPath: t.unit.path }, t.from, t.to),
+      await donorCategoryReport(t.unit.path, t.from, t.to),
     );
     return { file, name: `UsherDesk-${t.unit.code}-${t.period}-${span(t)}.xlsx` };
   }
 
   const c = await childrenTable(caller, q.code, q.period, q.date, q.from);
   const tiers = c.rows[0]?.onTrack.map((o) => o.amount) ?? [];
+  // Jama · jari · not started, only for today itself (Usher management, 1 Dec 2026).
+  const isToday = c.period === 'day' && c.date === c.today;
+  const now = (t: { submitted: number; jari: number; nahi: number }) =>
+    isToday ? [t.submitted, t.jari, t.nahi] : [];
   const file = await workbook(
     `${c.unit.name} — ${c.childLevel} · ${c.from} – ${c.to}`,
     [
       'Unit',
       'Zimmedaran',
+      ...(isToday ? ['Aaj jama', 'Aaj jari', 'Aaj shuru nahi'] : []),
       'Jadwal jama % (aaj)',
       'Field activity % (aaj)',
       'Gaon visits',
@@ -225,6 +238,7 @@ export async function dashExport(
     c.rows.map((r) => [
       r.unit.name,
       r.zimmedaran,
+      ...now(r.today),
       r.today.submittedPct,
       r.today.fieldPct,
       r.kpis.villages,
@@ -236,6 +250,11 @@ export async function dashExport(
     [
       'Kul',
       c.rows.reduce((s, r) => s + r.zimmedaran, 0),
+      ...now({
+        submitted: c.rows.reduce((s, r) => s + r.today.submitted, 0),
+        jari: c.rows.reduce((s, r) => s + r.today.jari, 0),
+        nahi: c.rows.reduce((s, r) => s + r.today.nahi, 0),
+      }),
       percent(
         c.rows.reduce((s, r) => s + r.today.submitted, 0),
         c.rows.reduce((s, r) => s + r.zimmedaran, 0),
@@ -251,6 +270,8 @@ export async function dashExport(
       ...tiers.map((_, i) => c.rows.reduce((s, r) => s + (r.onTrack[i]?.count ?? 0), 0)),
     ],
     await unitTasks(caller, q.code, q.period, q.date, q.from),
+    undefined,
+    await donorCategoryReport(c.unit.path, c.from, c.to),
   );
   return { file, name: `UsherDesk-${c.unit.code}-${c.period}-${span(c)}.xlsx` };
 }

@@ -16,6 +16,15 @@ const donorSchema = new Schema(
     /** 03XXXXXXXXX when known. */
     mobile: { type: String, match: /^03\d{9}$/ },
     acres: { type: Number, min: 0 },
+    /** settings.donorCategories id (Usher management, 1 Dec 2026): filled once, then by the Admin. */
+    category: { type: String },
+    /** The latest note about the donor, and the day it was written (or the Admin's change). */
+    note: {
+      type: new Schema(
+        { text: { type: String, required: true }, date: { type: String, required: true } },
+        { _id: false },
+      ),
+    },
     /** Karachi date from which the donor counts as an old donor of the Gaon. */
     addedOn: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     source: {
