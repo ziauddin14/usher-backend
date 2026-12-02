@@ -133,7 +133,7 @@ describe('donors of a Gaon', () => {
     );
     expect(nw?.isNew).toBe(true);
     const a = (next.body.donors as { id: string; lastMet: unknown }[]).find((d) => d.id === donorA);
-    expect(a?.lastMet).toEqual({ date: today, tasks: [{ id: 'toray', count: 5 }] });
+    expect(a?.lastMet).toEqual({ date: today, note: null, tasks: [{ id: 'toray', count: 5 }] });
   });
 
   it('a back-dated meeting never replaces a later last meeting', async () => {

@@ -115,8 +115,9 @@ describe('donor category and note', () => {
       })
       .expect(200);
     await as(arif).post(`/jadwals/${id}/submit`, { meterEnd: 110 }).expect(200);
+    // A met donor's note is about the meeting (2 Dec 2026): it stays with the meeting.
     expect(await donors()).toEqual({
-      'پرانا ڈونر': ['taleem', 'مدرسے والے', undefined],
+      'پرانا ڈونر': ['taleem', undefined, undefined],
       'ڈونر ایک': ['ziraat', undefined, 12],
       'ڈونر دو': ['karobar', 'بازار میں دکان', undefined],
       'ڈونر تین': [undefined, undefined, undefined],
@@ -124,11 +125,12 @@ describe('donor category and note', () => {
     const list = await as(arif).get(`/villages/${villageId}/donors`).expect(200);
     expect((list.body.donors as { id: string }[]).find((d) => d.id === old)).toMatchObject({
       category: 'taleem',
-      note: 'مدرسے والے',
+      note: null,
+      lastMet: { note: 'مدرسے والے' },
     });
   });
 
-  it('filled once by the zimmedar; a new note replaces the old one', async () => {
+  it('category filled once by the zimmedar; the meeting note is the latest meeting', async () => {
     const three = String((await Donor.findOne({ name: 'ڈونر تین' }))!._id);
     const { id, base } = await dayWithVisit();
     await as(arif)
@@ -143,7 +145,8 @@ describe('donor category and note', () => {
       .expect(200);
     await as(arif).post(`/jadwals/${id}/submit`, { meterEnd: 110 }).expect(200);
     const now = await donors();
-    expect(now['پرانا ڈونر']).toEqual(['taleem', 'نیا نوٹ', undefined]);
+    expect(now['پرانا ڈونر']).toEqual(['taleem', undefined, undefined]);
+    expect((await Donor.findById(old).lean())!.lastMet!.note).toBe('نیا نوٹ');
     expect(now['ڈونر تین']![0]).toBe('other');
   });
 
@@ -165,7 +168,7 @@ describe('donor category and note', () => {
     });
     expect(JSON.stringify(list.body)).not.toMatch(/03\d{9}/);
     expect((await AuditLog.findOne({ action: 'DONOR_UPDATE' }).lean())!.details).toMatchObject({
-      before: { category: 'taleem', note: 'نیا نوٹ' },
+      before: { category: 'taleem', note: null },
       after: { category: 'karobar', note: null },
     });
   });

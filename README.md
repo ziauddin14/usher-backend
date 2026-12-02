@@ -505,7 +505,9 @@ never matches a rejected Gaon. An approved Gaon cannot be rejected.
   donor and each met donor. Unknown category: 400 `UNKNOWN_DONOR_CATEGORY`. The app requires a
   category for a new donor; the API accepts none, for an older client.
 - On submit a category is filled only while the donor has none; afterwards only the Admin changes it.
-  A note replaces the donor's earlier note, never a later one; each day keeps what was written on it.
+  A new donor's note replaces the donor's earlier note, never a later one; each day keeps what was
+  written on it. From 2 Dec 2026 a met donor's note is about the meeting: it is kept on the meeting
+  (`lastMet.note`), not on the donor.
 - Admin: `GET /villages/:id/donor-list` (no mobiles) and `PATCH /villages/:id/donors/:donorId
   { category?, note? }` (null clears), audited as `DONOR_UPDATE`.
 - `GET /dash/units/:code/donor-categories` (period filters): donors on the lists now, donors who gave,
@@ -518,3 +520,25 @@ never matches a rejected Gaon. An approved Gaon cannot be rejected.
 unit's `today.submitted` · `today.jari` · `today.nahi` (together = its active zimmedaran) only when the
 period is the day and the date is today; counts, never a percentage. The children Excel has three
 columns in the same case: "Aaj jama", "Aaj jari", "Aaj shuru nahi".
+
+## Jadwal details and fixed monthly donors (Usher management, 2 Dec 2026)
+
+- **With whom** (amli days): `companion` on `POST /jadwals` and `PATCH /jadwals/:id` —
+  `{ kind: 'tanha' }`, `{ kind: 'district' | 'division', userId? , name? }` (the nigran of the
+  zimmedar's own District / Division from `GET /me/companions`; a name only when none is in the
+  system), `{ kind: 'event', name, ajeerCode }`, `{ kind: 'tanzeemi', name, zimmedari }`. An Ushr
+  zimmedar never runs a jadwal with another Ushr zimmedar (CTO). Someone not his nigran: 400
+  `COMPANION_NOT_FOUND`. The app asks it on every new amli day; the API accepts none (older client).
+- **Mashwaras**: `mashwaras: [{ with, place, from, to }]` (`with`: rukn_shura, nigran_majlis,
+  division, district, tehsil; Karachi `HH:MM`), at most 6, `to` after `from`, no overlap;
+  `minutes` is worked out. On `POST /jadwals` for `mashwara_full`; on `PATCH /jadwals/:id` (the
+  whole list) for mashwaras during a jadwal — before, between or after its Gaon work.
+- **Fixed monthly atiya** of a donor: `fixed: { kind: 'naqd', amount, day } | { kind: 'jins', item,
+  qty, unit, day }` (day 1–28) on a new donor or a met donor; `fixedStop` and `fixedReceived` on a
+  met donor. Kept on the donor as `fixed { plan, since, active, stoppedOn?, received[] }`. Each month
+  from `since` is open from its day until received — by the tick, or by any wusooli from the donor
+  in that month. The money is still written as wusooli (totals are never doubled). Jins has no value.
+  `GET /villages/:id/donors` returns `fixed` (with `open` months) and `lastMet.note`;
+  `GET /dash/units/:code/donor-categories` returns `fixed` (donors, naqd a month, jins donors,
+  this month received / open).
+- Seed: 9000005's back-date window is left open as well, for the e2e test of these screens.

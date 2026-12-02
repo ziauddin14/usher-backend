@@ -9,10 +9,16 @@ import { resetTestData } from '../test-user/service.js';
 import { exportRows, myPledges, myTasks, reward, summary } from './service.js';
 import { taskCounts } from '../reports/tasks.js';
 import { Types } from 'mongoose';
+import { companionOptions } from '../jadwals/companion.js';
 
 export function meRouter(): Router {
   const router = Router();
   router.use(requireAuth, requireRole('zimmedar'));
+
+  /** The nigran of the zimmedar's District and Division, to pick with whom the jadwal runs. */
+  router.get('/companions', async (req, res) => {
+    res.json(await companionOptions(currentUser(req)));
+  });
 
   router.get('/summary', async (req, res) => {
     res.json(await summary(currentUser(req), parse(summaryQuery, req.query)));

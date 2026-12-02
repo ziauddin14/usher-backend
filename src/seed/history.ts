@@ -30,6 +30,8 @@ export const DEMO_ZIMMEDAR = '9090412';
  * day can always be started — the end-to-end tests use him with the demo donors (13 Nov 2026).
  */
 export const OPEN_DAYS_ZIMMEDAR = '9000004';
+/** Zimmedaran whose back-date window is left open for the e2e tests (9000005: 2 Dec 2026 spec). */
+const OPEN_DAYS_ZIMMEDARAN = new Set([OPEN_DAYS_ZIMMEDAR, '9000005']);
 const OPEN_DAYS = 3;
 
 /**
@@ -347,7 +349,7 @@ export async function seedHistory(
         // A month with records is finished as it is (it may come from an older generator);
         // only the current month is continued after its last record.
         if (last && month !== today.slice(0, 7)) return false;
-        if (z.ajeerCode === OPEN_DAYS_ZIMMEDAR && date > addDays(today, -(OPEN_DAYS + 1))) {
+        if (OPEN_DAYS_ZIMMEDARAN.has(z.ajeerCode) && date > addDays(today, -(OPEN_DAYS + 1))) {
           return false;
         }
         return date <= yesterday && !existing.has(date) && date > (last ?? '');

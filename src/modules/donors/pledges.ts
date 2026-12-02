@@ -129,6 +129,16 @@ export async function recordDonorWusooli(
     })),
     { ordered: false },
   );
+  // A wusooli from a fixed donor counts as that month's fixed atiya received (2 Dec 2026).
+  const month = jadwal.date.slice(0, 7);
+  await Donor.updateMany(
+    { _id: { $in: ids }, 'fixed.active': true, 'fixed.received.month': { $ne: month } },
+    {
+      $push: {
+        'fixed.received': { month, date: jadwal.date, jadwalId: jadwal._id, byWusooli: true },
+      },
+    },
+  );
   await Pledge.updateMany(
     { donorId: { $in: ids }, status: 'open', date: { $lt: jadwal.date } },
     {
