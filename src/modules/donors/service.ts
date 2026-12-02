@@ -9,13 +9,14 @@ import { AppError } from '../../lib/errors.js';
 import { assertInScope } from '../../lib/scope.js';
 import { getDonorCategories } from '../../lib/settings.js';
 import { villageNameKey } from '../../lib/text.js';
-import { karachiDate } from '../../lib/time.js';
+import { karachiDate, monthOf } from '../../lib/time.js';
 import { Donor, type DonorDoc } from '../../models/donor.js';
 import type { JadwalDoc } from '../../models/jadwal.js';
 import { Village } from '../../models/village.js';
 import { infoOf } from '../villages/info.js';
 import { findUsableVillage } from '../villages/service.js';
 import { openPledgesOf, recordDonorWusooli, recordPledges } from './pledges.js';
+import { fixedView } from './fixed.js';
 
 /**
  * Old donors of a Gaon on `date`: every imported donor, and a donor a zimmedar added on an earlier
@@ -40,7 +41,7 @@ export async function villageDonors(user: AuthUser, villageId: string, date?: st
     .lean();
   const [donors, pledges] = await Promise.all([
     Donor.find(oldOn(usable._id, date ?? karachiDate()))
-      .select('name mobile acres category note source.kind meetings lastMet lastWusooli')
+      .select('name mobile acres category note source.kind meetings lastMet lastWusooli fixed')
       .sort({ nameKey: 1 })
       .lean(),
     openPledgesOf(usable._id),
@@ -60,6 +61,8 @@ export async function villageDonors(user: AuthUser, villageId: string, date?: st
       category: d.category ?? null,
       note: d.note?.text ?? null,
       isNew: d.source.kind === 'zimmedar' && d.meetings === 0,
+      // Fixed monthly atiya and its open months (2 Dec 2026); null when none.
+      fixed: fixedView(d.fixed, date ?? karachiDate()),
       // Open niyyat of the donor, oldest month first (CTO 13 Nov 2026).
       openPledges: (pledges.get(String(d._id)) ?? []).map((p) => ({
         id: String(p._id),
@@ -84,6 +87,7 @@ export async function villageDonors(user: AuthUser, villageId: string, date?: st
       lastMet: d.lastMet
         ? {
             date: d.lastMet.date,
+            note: d.lastMet.note ?? null,
             tasks: (d.lastMet.tasks ?? []).map((t) => ({
               id: t.id,
               ...(t.count !== null && t.count !== undefined ? { count: t.count } : {}),
@@ -216,6 +220,15 @@ export async function recordDonorMeetings(
       });
     }
   };
+  // Fixed monthly atiya (2 Dec 2026): started / changed / stopped at a meeting or with a new donor;
+  // this month's receipts land after it (a re-submitted day first drops what it wrote before).
+  const receipts: AnyBulkWriteOperation<DonorDoc>[] = [];
+  const month = monthOf(jadwal.date);
+  const receipt = { month, date: jadwal.date, jadwalId: jadwal._id };
+  await Donor.updateMany(
+    { 'fixed.received.jadwalId': jadwal._id },
+    { $pull: { 'fixed.received': { jadwalId: jadwal._id } } },
+  );
   const villages = await Village.find({ _id: { $in: jadwal.visits.map((v) => v.villageId) } })
     .select('_id unitPath')
     .lean();
@@ -225,10 +238,48 @@ export async function recordDonorMeetings(
     const d = visit.donors;
     if (!d) continue;
     for (const m of d.met ?? []) {
-      fill({ _id: m.donorId }, m);
+      // The met donor's note is about this meeting (2 Dec 2026): it stays with the meeting.
+      fill({ _id: m.donorId }, { category: m.category ?? null });
+      if (m.fixed) {
+        fills.push({
+          updateOne: {
+            filter: { _id: m.donorId, 'fixed.active': true },
+            update: { $set: { 'fixed.plan': m.fixed } },
+          },
+        });
+        fills.push({
+          updateOne: {
+            filter: {
+              _id: m.donorId,
+              $or: [{ fixed: { $exists: false } }, { 'fixed.active': false }],
+            },
+            update: {
+              $set: { 'fixed.plan': m.fixed, 'fixed.since': jadwal.date, 'fixed.active': true },
+              $unset: { 'fixed.stoppedOn': '' },
+            },
+          },
+        });
+      }
+      if (m.fixedStop) {
+        fills.push({
+          updateOne: {
+            filter: { _id: m.donorId, 'fixed.active': true },
+            update: { $set: { 'fixed.active': false, 'fixed.stoppedOn': jadwal.date } },
+          },
+        });
+      }
+      if (m.fixedReceived) {
+        receipts.push({
+          updateOne: {
+            filter: { _id: m.donorId, fixed: { $exists: true }, 'fixed.received.month': { $ne: month } },
+            update: { $push: { 'fixed.received': receipt } },
+          },
+        });
+      }
       const lastMet = {
         date: jadwal.date,
         jadwalId: jadwal._id,
+        ...(m.note ? { note: m.note } : {}),
         ...(m.tasks?.length ? { tasks: m.tasks } : {}),
       };
       // A later meeting is never replaced by an earlier (back-dated) one.
@@ -256,6 +307,14 @@ export async function recordDonorMeetings(
         ? { villageId: visit.villageId, mobile: n.mobile }
         : { villageId: visit.villageId, nameKey, mobile: { $exists: false } };
       fill(who, n);
+      if (n.fixed) {
+        fills.push({
+          updateOne: {
+            filter: { ...who, fixed: { $exists: false } },
+            update: { $set: { fixed: { plan: n.fixed, since: jadwal.date, active: true } } },
+          },
+        });
+      }
       writes.push({
         updateOne: {
           filter: who,
@@ -285,6 +344,7 @@ export async function recordDonorMeetings(
   }
   if (writes.length > 0) await Donor.bulkWrite(writes, { ordered: false });
   if (fills.length > 0) await Donor.bulkWrite(fills, { ordered: false });
+  if (receipts.length > 0) await Donor.bulkWrite(receipts, { ordered: false });
   // Then the day's niyyat (a new donor's niyyat needs the donor just added) — CTO 13 Nov 2026.
   await recordPledges(jadwal, pathOf);
   // And the day's wusooli per donor (CTO 16 Nov 2026).

@@ -23,6 +23,8 @@ import type {
   submitSchema,
 } from './schemas.js';
 
+import { resolveCompanion } from './companion.js';
+
 type JadwalDocument = HydratedDocument<JadwalDoc>;
 type Step = 'donors' | 'atiyat' | 'ijtima' | 'mashwara';
 
@@ -44,6 +46,23 @@ export function serializeJadwal(doc: JadwalDocument) {
     submittedAt: j.submittedAt ?? null,
     travel: j.travel ?? null,
     note: j.note ?? null,
+    /** With whom the jadwal was run (2 Dec 2026); null on older days. */
+    companion: j.companion
+      ? {
+          kind: j.companion.kind,
+          name: j.companion.name ?? null,
+          ajeerCode: j.companion.ajeerCode ?? null,
+          zimmedari: j.companion.zimmedari ?? null,
+        }
+      : null,
+    /** The day's mashwaras: whose, where, from, to and minutes (2 Dec 2026); [] when none. */
+    mashwaras: (j.mashwaras ?? []).map((m) => ({
+      with: m.with,
+      place: m.place,
+      from: m.from,
+      to: m.to,
+      minutes: m.minutes,
+    })),
     /** The day's other work (CTO 12 Nov 2026); [] when none. */
     otherTasks: j.otherTasks ?? [],
     visits: j.visits.map((v) => ({
@@ -197,6 +216,10 @@ export async function createJadwal(
   // A day of an earlier date starts at the time the zimmedar writes (Usher management, 27 Nov
   // 2026); today's day starts now.
   const startedAt = date < today && body.startTime ? karachiInstant(date, body.startTime) : now;
+  // With whom (amli) and the full-day mashwara's details (Usher management, 2 Dec 2026).
+  const companion = isAmli && body.companion ? await resolveCompanion(user, body.companion) : null;
+  const mashwaras =
+    body.entryType === 'mashwara_full' && body.mashwaras?.length ? body.mashwaras : null;
   try {
     const doc = await Jadwal.create({
       userId: userOid(user),
@@ -209,6 +232,8 @@ export async function createJadwal(
       startedAt,
       ...(isAmli ? { travel: body.travel } : { submittedAt: now }),
       ...(body.note ? { note: body.note } : {}),
+      ...(companion ? { companion } : {}),
+      ...(mashwaras ? { mashwaras } : {}),
       visits: [],
       ...(isAmli ? {} : { totals: computeDayTotals({ visits: [] }, settings.atiyatCategories) }),
     });
@@ -229,6 +254,9 @@ export async function patchJadwal(
   const doc = await ownDraft(user, id);
   if (body.travel) doc.set('travel', body.travel);
   if (body.note !== undefined) doc.note = body.note;
+  if (body.companion) doc.set('companion', await resolveCompanion(user, body.companion));
+  // Mashwaras during the jadwal (2 Dec 2026): before, between or after its Gaon work.
+  if (body.mashwaras) doc.set('mashwaras', body.mashwaras.length ? body.mashwaras : undefined);
   await doc.save();
   return serializeJadwal(doc);
 }

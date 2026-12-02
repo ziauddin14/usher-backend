@@ -6,6 +6,10 @@ export const JADWAL_STATUS = ['draft', 'submitted'] as const;
 export const DUTY_DECISIONS = ['approved', 'rejected'] as const;
 export type DutyDecision = (typeof DUTY_DECISIONS)[number];
 export const VISIT_STEPS = ['donors', 'atiyat', 'ijtima', 'mashwara'] as const;
+/** With whom the jadwal was run (Usher management, 2 Dec 2026). An Ushr zimmedar never runs it with another. */
+export const COMPANION_KINDS = ['tanha', 'division', 'district', 'event', 'tanzeemi'] as const;
+/** Whose mashwara the zimmedar took part in (Usher management, 2 Dec 2026). */
+export const MASHWARA_WITH = ['rukn_shura', 'nigran_majlis', 'division', 'district', 'tehsil'] as const;
 
 const money = { type: Number, min: 0, validate: Number.isInteger };
 const count = { type: Number, min: 0, validate: Number.isInteger };
@@ -23,6 +27,32 @@ const taskSchema = new Schema(
   { _id: false },
 );
 const tasks = { type: [taskSchema], default: undefined };
+
+/** A donor's fixed monthly atiya (Usher management, 2 Dec 2026): naqd rupees, or a jins item and quantity. */
+export const fixedSchema = new Schema(
+  {
+    kind: { type: String, enum: ['naqd', 'jins'], required: true },
+    amount: money,
+    item: { type: String },
+    qty: { type: Number, min: 0 },
+    unit: { type: String },
+    /** The day of the month it is given (1–28). */
+    day: { type: Number, min: 1, max: 28, validate: Number.isInteger, required: true },
+  },
+  { _id: false },
+);
+
+/** A mashwara the zimmedar took part in: whose, where, from and to (Karachi HH:MM), minutes. */
+const mashwaraPartSchema = new Schema(
+  {
+    with: { type: String, enum: MASHWARA_WITH, required: true },
+    place: { type: String, required: true, maxlength: 120 },
+    from: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    to: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    minutes: { ...count, required: true },
+  },
+  { _id: false },
+);
 
 const visitSchema = new Schema({
   villageId: { type: Schema.Types.ObjectId, ref: 'Village', required: true },
@@ -42,7 +72,13 @@ const visitSchema = new Schema({
                 tasks,
                 /** The old donor's category (while he has none) and a note (1 Dec 2026). */
                 category: { type: String },
+                /** A note about this meeting (Usher management, 2 Dec 2026). */
                 note: { type: String },
+                /** Fixed monthly atiya started or changed at this meeting, or stopped (2 Dec 2026). */
+                fixed: { type: fixedSchema },
+                fixedStop: { type: Boolean },
+                /** This month's fixed atiya received at this meeting. */
+                fixedReceived: { type: Boolean },
                 /** Open niyyat of this donor received today ("وصول ہو گئی", CTO 13 Nov 2026). */
                 closePledges: {
                   type: [{ type: Schema.Types.ObjectId, ref: 'Pledge' }],
@@ -63,6 +99,8 @@ const visitSchema = new Schema({
               /** settings.donorCategories id and a free note (Usher management, 1 Dec 2026). */
               category: { type: String },
               note: { type: String },
+              /** Gives a fixed monthly atiya (Usher management, 2 Dec 2026). */
+              fixed: { type: fixedSchema },
               /** What was done with this donor (multi-select). */
               tasks,
             },
@@ -189,6 +227,26 @@ const jadwalSchema = new Schema(
       ),
     },
     note: { type: String, maxlength: 500 },
+    /**
+     * With whom the jadwal was run (amli days, Usher management 2 Dec 2026). District / Division:
+     * the nigran of the zimmedar's own District or Division (userId and name from the system, or a
+     * name written when none is in the system). Event: name and ajeer code. Tanzeemi: name and his
+     * zimmedari.
+     */
+    companion: {
+      type: new Schema(
+        {
+          kind: { type: String, enum: COMPANION_KINDS, required: true },
+          userId: { type: Schema.Types.ObjectId, ref: 'User' },
+          name: { type: String, maxlength: 80 },
+          ajeerCode: { type: String, maxlength: 20 },
+          zimmedari: { type: String, maxlength: 80 },
+        },
+        { _id: false },
+      ),
+    },
+    /** The mashwaras of the day: the full-day mashwara, or ones during a jadwal (2 Dec 2026). */
+    mashwaras: { type: [mashwaraPartSchema], default: undefined },
     /** The day's other work (settings.otherWork); a day may be Gaon, other work or both (CTO 12 Nov 2026). */
     otherTasks: tasks,
     visits: [visitSchema],

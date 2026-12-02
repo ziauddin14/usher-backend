@@ -18,6 +18,7 @@ import { taskCounts } from '../reports/tasks.js';
 import { pledgeReport } from '../donors/pledges.js';
 import { donorCategoryReport } from '../reports/donor-categories.js';
 import type { DashPeriod } from './schemas.js';
+import { fixedSummary } from '../donors/fixed.js';
 
 const LEVEL_ORDER: UnitLevel[] = ['pakistan', 'suba', 'division', 'district', 'tehsil'];
 
@@ -542,5 +543,10 @@ export async function unitDonorCategories(
     await getRewardRules(),
     rangeFrom,
   );
-  return { unit, from, to, rows: await donorCategoryReport(unit.path, from, to) };
+  const [rows, fixed] = await Promise.all([
+    donorCategoryReport(unit.path, from, to),
+    fixedSummary(unit.path, today),
+  ]);
+  // Fixed monthly donors of the unit: how many, naqd a month, this month received / open (2 Dec 2026).
+  return { unit, from, to, rows, fixed };
 }

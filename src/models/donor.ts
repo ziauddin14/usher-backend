@@ -1,4 +1,5 @@
 import mongoose, { type InferSchemaType, type Model, Schema } from 'mongoose';
+import { fixedSchema } from './jadwal.js';
 
 /**
  * A donor of a Gaon (CTO 12 Nov 2026). Imported from Shoba Ushar's donor list, or added by a
@@ -22,6 +23,36 @@ const donorSchema = new Schema(
     note: {
       type: new Schema(
         { text: { type: String, required: true }, date: { type: String, required: true } },
+        { _id: false },
+      ),
+    },
+    /**
+     * Fixed monthly atiya (Usher management, 2 Dec 2026): what and on which day of the month, from
+     * which date, and each month it was received (by a tick at a meeting, or a wusooli from him that
+     * month). A month from `since` on without a receipt is open (shown to the zimmedar).
+     */
+    fixed: {
+      type: new Schema(
+        {
+          plan: { type: fixedSchema, required: true },
+          since: { type: String, required: true },
+          active: { type: Boolean, required: true },
+          stoppedOn: { type: String },
+          received: {
+            type: [
+              new Schema(
+                {
+                  month: { type: String, required: true },
+                  date: { type: String, required: true },
+                  jadwalId: { type: Schema.Types.ObjectId, ref: 'Jadwal', required: true },
+                  byWusooli: { type: Boolean },
+                },
+                { _id: false },
+              ),
+            ],
+            default: undefined,
+          },
+        },
         { _id: false },
       ),
     },
@@ -49,6 +80,8 @@ const donorSchema = new Schema(
         {
           date: { type: String, required: true },
           jadwalId: { type: Schema.Types.ObjectId, ref: 'Jadwal', required: true },
+          /** The note about that meeting (2 Dec 2026). */
+          note: { type: String },
           tasks: {
             type: [
               new Schema(

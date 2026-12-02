@@ -10,6 +10,59 @@ const objectId = z.string().regex(/^[a-f0-9]{24}$/i);
 
 export const ENTRY_TYPES = ['amli', 'rukhsat', 'course', 'qafila', 'mashwara_full'] as const;
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM');
+const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/**
+ * With whom the jadwal was run (Usher management, 2 Dec 2026). District / Division: the nigran
+ * chosen from the system (userId), or a name when none is there. Event: name and ajeer code.
+ * Tanzeemi: name and his zimmedari.
+ */
+export const companionInput = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('tanha') }),
+  z.object({
+    kind: z.enum(['division', 'district']),
+    userId: objectId.optional(),
+    name: z.string().trim().min(1).max(80).optional(),
+  }),
+  z.object({
+    kind: z.literal('event'),
+    name: z.string().trim().min(1).max(80),
+    ajeerCode: z.string().trim().regex(/^\d{1,10}(\/\d{1,3})?$/, 'digits, e.g. 12345 or 12345/1'),
+  }),
+  z.object({
+    kind: z.literal('tanzeemi'),
+    name: z.string().trim().min(1).max(80),
+    zimmedari: z.string().trim().min(1).max(80),
+  }),
+]);
+export type CompanionInput = z.infer<typeof companionInput>;
+
+/** Mashwaras of the day: whose, where, from and to; minutes are worked out (2 Dec 2026). */
+export const mashwarasInput = z
+  .array(
+    z
+      .object({
+        with: z.enum(['rukn_shura', 'nigran_majlis', 'division', 'district', 'tehsil']),
+        place: z.string().trim().min(1).max(120),
+        from: hhmm,
+        to: hhmm,
+      })
+      .refine((m) => minutesOf(m.to) > minutesOf(m.from), {
+        message: 'to must be after from',
+        path: ['to'],
+      })
+      .transform((m) => ({ ...m, minutes: minutesOf(m.to) - minutesOf(m.from) })),
+  )
+  .max(6)
+  .refine(
+    (list) => {
+      const s = [...list].sort((a, b) => a.from.localeCompare(b.from));
+      return s.every((m, i) => i === 0 || minutesOf(m.from) >= minutesOf(s[i - 1]!.to));
+    },
+    { message: 'two mashwaras overlap' },
+  );
+
 const travelStart = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('bike'), meterStart: count.max(10_000_000) }),
   // Bus fare is written when the day ends (CTO 11 Nov 2026); an older client may still send it here.
@@ -30,6 +83,10 @@ export const createJadwalSchema = z
       .string()
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM')
       .optional(),
+    /** Amli: with whom (2 Dec 2026); an older client sends none. */
+    companion: companionInput.optional(),
+    /** mashwara_full: its details (2 Dec 2026); an older client sends none. */
+    mashwaras: mashwarasInput.optional(),
   })
   .refine((b) => b.entryType !== 'amli' || b.travel, {
     message: 'travel is required for an amli jadwal',
@@ -39,6 +96,9 @@ export const createJadwalSchema = z
 export const patchJadwalSchema = z.object({
   travel: travelStart.optional(),
   note: z.string().trim().max(500).optional(),
+  companion: companionInput.optional(),
+  /** Mashwaras during the jadwal (2 Dec 2026); the whole list each time. */
+  mashwaras: mashwarasInput.optional(),
 });
 
 export const listJadwalsQuery = z.object({ from: date.optional(), to: date.optional() });
@@ -63,6 +123,18 @@ export type TaskInput = z.infer<typeof taskInput>;
 /** A donor's category (checked against settings.donorCategories) and note (1 Dec 2026). */
 export const donorCategoryInput = z.string().regex(/^[a-z0-9_]{1,40}$/);
 export const donorNoteInput = z.string().trim().max(500);
+/** Fixed monthly atiya (2 Dec 2026): naqd rupees, or a jins item, quantity and unit. */
+export const fixedInput = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('naqd'), amount: rupees.min(1), day: z.number().int().min(1).max(28) }),
+  z.object({
+    kind: z.literal('jins'),
+    item: z.string().trim().min(1).max(60),
+    qty: z.number().gt(0).max(1_000_000),
+    unit: z.string().trim().min(1).max(20),
+    day: z.number().int().min(1).max(28),
+  }),
+]);
+
 const donorExtra = {
   // An older client sends no category; the app asks it for every new donor.
   category: donorCategoryInput.optional(),
@@ -81,7 +153,12 @@ export const donorsSchema = z.object({
         ...donorExtra,
         /** Open niyyat of this donor received today (CTO 13 Nov 2026). */
         closePledges: z.array(objectId).max(20).optional(),
-      }),
+        /** Fixed monthly atiya started or changed, stopped, or this month's received (2 Dec 2026). */
+        fixed: fixedInput.optional(),
+        fixedStop: z.literal(true).optional(),
+        fixedReceived: z.literal(true).optional(),
+      })
+      .refine((m) => !(m.fixed && m.fixedStop), 'fixed and fixedStop together'),
     )
     .max(1000)
     .optional(),
@@ -102,6 +179,7 @@ export const donorsSchema = z.object({
           }),
         acres: z.number().min(0).max(100_000).optional(),
         ...donorExtra,
+        fixed: fixedInput.optional(),
         tasks: tasksInput.optional(),
       }),
     )
